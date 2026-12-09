@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard · YoungMinds{% endblock %}
+{% block body_class %}admin{% endblock %}
+{% block head %}
+<script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+{% endblock %}
+{% block content %}
+{% set k = stats.kpis %}
+<section class="container section">
+  <div class="admin-head">
+    <div>
+      <span class="eyebrow">Admin Panel</span>
+      <h1>Analytics Report</h1>
+      <p class="muted">Period: <strong>{{ rng.label }}</strong> · Generated {{ stats.generated|ts }} (IST)</p>
+    </div>
+  </div>
+
+  <form class="card filter-bar" method="get" action="{{ url_for('admin_dashboard') }}" id="dateFilter">
+    <div class="filter-fields">
+      <label>From date
+        <input type="date" name="from" value="{{ rng.from }}" max="{{ today }}">
+      </label>
+      <label>To date
+        <input type="date" name="to" value="{{ rng.to }}" max="{{ today }}">
+      </label>
+      {% if domain_filter %}<input type="hidden" name="domain" value="{{ domain_filter }}">{% endif %}
+      <div class="filter-buttons">
+        <button class="btn btn-primary" type="submit">Apply filter</button>
+        {% if rng.active %}<a class="btn btn-ghost" href="{{ url_for('admin_dashboard') }}">Clear</a>{% endif %}
+      </div>
+    </div>
+    <div class="presets">
+      <span class="muted small">Quick:</span>
+      {% for p in presets %}
+        <a class="chip {% if p.active %}active{% endif %}" href="{{ url_for('admin_dashboard', **{'from': p.from, 'to': p.to}) }}">{{ p.label }}</a>
+      {% endfor %}
+      <a class="chip {% if not rng.active %}active{% endif %}" href="{{ url_for('admin_dashboard') }}">All time</a>
+    </div>
+    <div class="export-row">
+      <span class="muted small">Export {{ 'filtered' if rng.active else 'all' }} data (CSV):</span>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('admin_export', kind='attempts', **fargs) }}">⬇ Exam results</a>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('admin_export', kind='top10', domain=domain_filter, **fargs) }}">⬇ Top 10</a>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('admin_export', kind='students', **fargs) }}">⬇ Students</a>
+    </div>
+  </form>
+
+  <nav class="tabs" id="tabs">
+    <a href="#overview" data-tab="overview" class="active">Overview</a>
+    <a href="#top10" data-tab="top10">🏆 Top 10</a>
+    <a href="#students" data-tab="students">Students ({{ students|length }})</a>
+    <a href="#results" data-tab="results">Exam Results ({{ attempts|length }})</a>
+    <a href="#colleges" data-tab="colleges">Colleges</a>
+  </nav>
+
+  <!-- ================= OVERVIEW ================= -->
+  <div class="tab-panel" id="panel-overview">
+    <div class="kpi-grid">
+      <div class="kpi"><span>{{ 'Registered in period' if rng.active else 'Registered students' }}</span><strong>{{ k.students }}</strong></div>
+      <div class="kpi"><span>Students who took exams</span><strong>{{ k.tested }}</strong></div>
+      <div class="kpi"><span>Colleges represented</span><strong>{{ k.colleges }}</strong></div>
+      <div class="kpi"><span>Exams completed</span><strong>{{ k.attempts }}</strong></div>
+      <div class="kpi"><span>Average score</span><strong>{{ k.avg_pct }}%</strong></div>
+      <div class="kpi"><span>Pass rate (≥ {{ pass_percent }}%)</span><strong>{{ k.pass_rate }}%</strong></div>
+      <div class="kpi"><span>Average time taken</span><strong>{{ k.avg_time|dur }}</strong></div>
+      <div class="kpi"><span>Exams started today</span><strong>{{ k.today }}</strong><em>{{ k.in_progress }} in progress now</em></div>
+    </div>
+
+    <div class="chart-grid">
+      <div class="card chart-card"><h3>Exams completed per day{{ "" if rng.active else " – last 14 days" }}</h3><div class="chart-box"><canvas id="chDays"></canvas></div></div>
+      <div class="card chart-card"><h3>Score distribution</h3><div class="chart-box"><canvas id="chDist"></canvas></div></div>
+      <div class="card chart-card"><h3>Exams taken by domain</h3><div class="chart-box tall"><canvas id="chDomainN"></canvas></div></div>
+      <div class="card chart-card"><h3>Average score by domain (%)</h3><div class="chart-box tall"><canvas id="chDomainPct"></canvas></div></div>
+    </div>
+
+    <div class="card table-card">
+      <h3 class="table-title">College-wise performance</h3>
+      <table class="table">
+        <thead><tr><th>College</th><th>Students</th><th>Exams</th><th>Avg score</th><th>Best score</th></tr></thead>
+        <tbody>
+          {% for c in stats.colleges %}
+            <tr><td>{{ c.college }}</td><td>{{ c.students }}</td><td>{{ c.attempts }}</td>
+              <td>{{ (c.avg_pct ~ '%') if c.avg_pct is not none else '—' }}</td>
+              <td>{{ (c.best_pct ~ '%') if c.best_pct is not none else '—' }}</td></tr>
+          {% else %}<tr><td colspan="5" class="empty">No students yet.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card table-card">
+      <h3 class="table-title">Domain summary</h3>
+      <table class="table">
+        <thead><tr><th>Domain</th><th>Branch</th><th>Exams</th><th>Avg score</th><th>Avg time taken</th></tr></thead>
+        <tbody>
+          {% for d in stats.domains %}
+            <tr><td>{{ d.name }}</td><td><span class="tag tag-{{ d.tag|lower }}">{{ d.tag }}</span></td>
+              <td>{{ d.attempts }}</td><td>{{ d.avg_pct ~ '%' if d.attempts else '—' }}</td><td>{{ d.avg_time|dur }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ================= TOP 10 ================= -->
+  <div class="tab-panel hidden" id="panel-top10">
+    <div class="card table-card">
+      <div class="table-toolbar">
+        <h3 class="table-title">🏆 Top 10 Students {% if domain_filter %}· {{ domain_map[domain_filter].name }}{% endif %} <span class="muted small">({{ rng.label }})</span></h3>
+        <form class="inline-form" onsubmit="return false">
+          <select name="domain" onchange="location.href='{{ url_for('admin_dashboard', **fargs) }}'+('{{ fargs|length }}'==='0'?'?':'&amp;')+'domain='+encodeURIComponent(this.value)+'#top10'">
+            <option value="">All domains</option>
+            {% for d in domains %}<option value="{{ d.slug }}" {% if domain_filter == d.slug %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+          </select>
+        </form>
+      </div>
+      <div class="rank-explain">
+        <strong>How the ranking works — Performance Score (out of 100):</strong>
+        <div class="rank-parts">
+          <span class="part"><b>Accuracy · {{ w_acc }}</b> percentage of correct answers</span>
+          <span class="part"><b>Marks · {{ w_marks }}</b> marks secured (vs. the {{ max_total }}-question test)</span>
+          <span class="part"><b>Speed · {{ w_speed }}</b> time saved out of the time allowed, earned only for correct answers</span>
+        </div>
+        <span class="muted small">Each student's best exam counts. Ties go to higher %, then more marks, then less time.</span>
+      </div>
+      <table class="table">
+        <thead><tr><th>Rank</th><th>Student</th><th>College</th><th>Branch / Year</th><th>Contact</th><th>Test</th><th>Marks</th><th>%</th><th>Time taken</th><th>Performance score</th><th>Date</th></tr></thead>
+        <tbody>
+          {% for r in top %}
+            <tr class="{% if loop.index <= 3 %}podium podium-{{ loop.index }}{% endif %}">
+              <td><span class="rank">{{ ['🥇','🥈','🥉'][loop.index0] if loop.index <= 3 else loop.index }}</span></td>
+              <td><a href="{{ url_for('admin_student', student_id=r.student_id) }}"><strong>{{ r.name }}</strong></a></td>
+              <td>{{ r.college }}</td>
+              <td>{{ r.branch }}<br><span class="muted small">{{ r.year }}</span></td>
+              <td class="small">{{ r.email }}<br>{{ r.phone }}</td>
+              <td>{{ domain_map[r.domain].name }}</td>
+              <td><strong>{{ r.score }}</strong>/{{ r.total }}</td>
+              <td><strong>{{ r.pct }}%</strong></td>
+              <td>{{ r.time_taken|dur }}<br><span class="muted small">of {{ (r.total * r.spq)|dur }}</span></td>
+              <td>
+                <div class="perf"><strong>{{ r.perf }}</strong><div class="perf-bar"><i style="width: {{ r.perf }}%"></i></div></div>
+                <span class="muted small" title="Accuracy + Marks + Speed">{{ r.acc_pts }} + {{ r.marks_pts }} + {{ r.speed_pts }}</span>
+              </td>
+              <td class="small">{{ r.completed_at|ts('%d %b %Y') }}</td>
+            </tr>
+          {% else %}<tr><td colspan="11" class="empty">No completed exams {{ 'in this period' if rng.active else 'yet' }}.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ================= STUDENTS ================= -->
+  <div class="tab-panel hidden" id="panel-students">
+    <div class="card table-card">
+      <div class="table-toolbar">
+        <input type="search" class="search" placeholder="Search name, email, phone…" data-filter-table="studentsTable">
+        <select data-filter-col="studentsTable" data-col="college">
+          <option value="">All colleges</option>
+          {% for c in stats.colleges %}<option>{{ c.college }}</option>{% endfor %}
+        </select>
+      </div>
+      {% if rng.active %}<p class="muted small pad-x">Showing students who registered in <strong>{{ rng.label }}</strong>. Exams / best % count only exams in this period. Students who registered earlier but took exams in this period are listed under Exam Results.</p>{% endif %}
+      <table class="table" id="studentsTable">
+        <thead><tr><th>Name</th><th>College</th><th>Branch</th><th>Year</th><th>Email</th><th>Phone</th><th>Exams</th><th>Best %</th><th>Status</th><th>Registered</th><th></th></tr></thead>
+        <tbody>
+          {% for s in students %}
+            <tr data-college="{{ s.college }}">
+              <td><a href="{{ url_for('admin_student', student_id=s.id) }}"><strong>{{ s.name }}</strong></a></td>
+              <td>{{ s.college }}</td><td>{{ s.branch }}</td><td>{{ s.year }}</td>
+              <td class="small">{{ s.email }}</td><td>{{ s.phone }}</td>
+              <td>{{ s.attempts }}</td><td>{{ (s.best_pct ~ '%') if s.best_pct is not none else '—' }}</td>
+              <td>{% if s.locked_until %}<span class="pill pill-warn" title="Unlocks {{ s.locked_until|ts }}">Locked · <span class="countdown" data-until="{{ s.locked_until }}"></span></span>{% else %}<span class="pill pill-good">Eligible</span>{% endif %}</td>
+              <td class="small">{{ s.created_at|ts('%d %b %Y') }}</td>
+              <td class="row-actions">
+                {% if s.locked_until %}
+                <form method="post" action="{{ url_for('admin_reset_lock', student_id=s.id) }}"><button class="link-btn" title="Allow the student to take an exam now">Unlock</button></form>
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}<tr><td colspan="11" class="empty">No students {{ 'registered in this period' if rng.active else 'registered yet' }}.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ================= RESULTS ================= -->
+  <div class="tab-panel hidden" id="panel-results">
+    <div class="card table-card">
+      <div class="table-toolbar">
+        <input type="search" class="search" placeholder="Search student or college…" data-filter-table="resultsTable">
+        <select data-filter-col="resultsTable" data-col="domain">
+          <option value="">All domains</option>
+          {% for d in domains %}<option value="{{ d.slug }}">{{ d.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <table class="table" id="resultsTable">
+        <thead><tr><th>Student</th><th>College</th><th>Branch</th><th>Test</th><th>Marks</th><th>%</th><th>Time taken</th><th>Perf. score</th><th>Completed</th><th></th></tr></thead>
+        <tbody>
+          {% for a in attempts %}
+            <tr data-domain="{{ a.domain }}">
+              <td><a href="{{ url_for('admin_student', student_id=a.student_id) }}">{{ a.name }}</a></td>
+              <td>{{ a.college }}</td><td>{{ a.branch }}</td>
+              <td>{{ domain_map[a.domain].name }}</td>
+              <td><strong>{{ a.score }}</strong>/{{ a.total }}</td>
+              <td>{% if a.pct >= pass_percent %}<span class="pill pill-good">{{ a.pct }}%</span>{% else %}<span class="pill pill-bad">{{ a.pct }}%</span>{% endif %}</td>
+              <td>{{ a.time_taken|dur }}</td>
+              <td><strong>{{ a.perf }}</strong></td>
+              <td class="small">{{ a.completed_at|ts }}</td>
+              <td><a href="{{ url_for('admin_attempt', attempt_id=a.id) }}">Details</a></td>
+            </tr>
+          {% else %}<tr><td colspan="10" class="empty">No exams completed {{ 'in this period' if rng.active else 'yet' }}.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ================= COLLEGES ================= -->
+  <div class="tab-panel hidden" id="panel-colleges">
+    <div class="card pad">
+      <h3>Add a college to the registration list</h3>
+      <form method="post" action="{{ url_for('admin_add_college') }}" class="inline-form">
+        <input type="text" name="name" placeholder="College name, City" required minlength="3">
+        <button class="btn btn-primary">Add College</button>
+      </form>
+      <p class="muted small">Students can also type a new college name during registration – it is added here automatically.</p>
+    </div>
+    <div class="card table-card">
+      <table class="table">
+        <thead><tr><th>College</th><th>Registered students</th><th></th></tr></thead>
+        <tbody>
+          {% for c in colleges %}
+            <tr><td>{{ c.name }}</td><td>{{ c.students }}</td>
+              <td class="row-actions"><form method="post" action="{{ url_for('admin_delete_college', college_id=c.id) }}" onsubmit="return confirm('Remove this college from the registration list?')"><button class="link-btn danger">Remove</button></form></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<script id="statsData" type="application/json">{{ stats|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

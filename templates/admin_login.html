@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Admin Login · YoungMinds{% endblock %}
+{% block content %}
+<section class="container auth-wrap">
+  <div class="card auth-card">
+    <span class="eyebrow">Administrator</span>
+    <h2>Admin Login</h2>
+    <p class="muted">Sign in to view students, results and analytics.</p>
+    <form method="post" class="form">
+      <label>Admin Email
+        <input type="email" name="email" required autofocus placeholder="admin@youngminds.in">
+      </label>
+      <label>Password
+        <input type="password" name="password" required>
+      </label>
+      <button class="btn btn-primary btn-block" type="submit">Login to Dashboard</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

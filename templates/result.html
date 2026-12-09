@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Result · {{ domain.name }}{% endblock %}
+{% block content %}
+<section class="container section">
+  {% if admin_view %}
+    <p><a href="{{ url_for('admin_student', student_id=student.id) }}">← Back to {{ student.name }}</a></p>
+  {% endif %}
+  <div class="card result-hero {{ 'is-pass' if res.passed else 'is-fail' }}">
+    <div class="score-ring" style="--pct: {{ res.pct }}">
+      <div><strong>{{ att.score }}<small>/{{ att.total }}</small></strong><span>{{ res.pct }}%</span></div>
+    </div>
+    <div class="result-copy">
+      <span class="tag tag-{{ domain.tag|lower }}">{{ domain.tag }}</span>
+      <h2>{{ domain.name }} — {{ 'Well done! 🎉' if res.passed else 'Keep practising 💪' }}</h2>
+      <p class="muted">{{ student.name }} · {{ student.college }}</p>
+      <div class="result-stats">
+        <div><span>Secured marks</span><strong>{{ att.score }} / {{ att.total }}</strong></div>
+        <div><span>Time taken</span><strong>{{ res.time_taken|dur }}</strong></div>
+        <div><span>Correct</span><strong class="good">{{ att.score }}</strong></div>
+        <div><span>Wrong</span><strong class="bad">{{ res.wrong }}</strong></div>
+        <div><span>Unanswered</span><strong>{{ res.unanswered }}</strong></div>
+        <div><span>Completed on</span><strong>{{ att.completed_at|ts }}</strong></div>
+      </div>
+      <div class="perf-card">
+        <div class="perf-head"><span>Performance score</span><strong>{{ res.perf.total }}<small>/100</small></strong></div>
+        <div class="perf-bar big"><i style="width: {{ res.perf.total }}%"></i></div>
+        <div class="perf-split">
+          <span>Accuracy <b>{{ res.perf.accuracy }}</b>/{{ w_acc }}</span>
+          <span>Marks <b>{{ res.perf.marks }}</b>/{{ w_marks }}</span>
+          <span>Speed <b>{{ res.perf.speed }}</b>/{{ w_speed }}</span>
+        </div>
+        <p class="muted small">Used for the Top 10 leaderboard: more correct answers, a higher percentage and finishing faster all raise it.</p>
+      </div>
+      {% if next_allowed and not admin_view %}
+        <p class="notice notice-lock slim">🔒 Your next exam unlocks on <strong>{{ next_allowed|ts }}</strong>
+          (<span class="countdown" data-until="{{ next_allowed }}">--:--:--</span>).</p>
+      {% endif %}
+      {% if not admin_view %}<a class="btn btn-primary" href="{{ url_for('dashboard') }}">Back to Dashboard</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="section-head"><h2>Answer Review</h2><p class="muted">Time spent is shown for every question.</p></div>
+  <div class="review-list">
+    {% for q in res.review %}
+      <div class="card review-item {{ 'r-ok' if q.is_correct else ('r-skip' if q.selected is none else 'r-bad') }}">
+        <div class="review-head">
+          <span class="q-badge">Q{{ q.n }}</span>
+          <span class="review-status">
+            {% if q.is_correct %}✔ Correct{% elif q.selected is none %}{{ '⏱ Timed out' if q.timed_out else '↷ Skipped' }}{% else %}✘ Wrong{% endif %}
+          </span>
+          <span class="muted small">⏱ {{ '%.0f'|format(q.time_spent) }}s</span>
+        </div>
+        <p class="review-q">{{ q.text }}</p>
+        <ul class="review-opts">
+          {% for o in q.options %}
+            <li class="{% if loop.index0 == q.correct %}is-correct{% elif loop.index0 == q.selected %}is-wrong{% endif %}">
+              <span class="opt-key">{{ 'ABCD'[loop.index0] }}</span> {{ o }}
+              {% if loop.index0 == q.selected %}<em>(your answer)</em>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ domain.name }} Test · YoungMinds{% endblock %}
+{% block body_class %}exam-mode{% endblock %}
+{% block content %}
+<section class="container exam-wrap" id="exam" data-attempt="{{ att.id }}"
+         data-state-url="{{ url_for('api_state', attempt_id=att.id) }}"
+         data-answer-url="{{ url_for('api_answer', attempt_id=att.id) }}">
+  <div class="exam-header card">
+    <div>
+      <span class="tag tag-{{ domain.tag|lower }}">{{ domain.tag }}</span>
+      <h2>{{ domain.icon }} {{ domain.name }}</h2>
+      <p class="muted" id="progressText">Loading…</p>
+    </div>
+    <div class="exam-clocks">
+      <div class="clock total-clock">
+        <span class="clock-label">Total time</span>
+        <span class="clock-value" id="totalClock">00:00</span>
+      </div>
+      <div class="ring-timer" id="ringTimer">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+          <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <div class="ring-text">
+          <span id="qClock">--</span>
+          <small>sec left</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+
+  <div class="exam-body">
+    <div class="card question-card">
+      <div class="q-number" id="qNumber">Question –</div>
+      <h3 class="q-text" id="qText"></h3>
+      <div class="options" id="options" role="radiogroup"></div>
+      <div class="q-actions">
+        <button class="btn btn-ghost" id="skipBtn" type="button">Skip</button>
+        <button class="btn btn-primary" id="nextBtn" type="button" disabled>Save &amp; Next →</button>
+      </div>
+      <p class="muted small">Tip: press <kbd>1</kbd>–<kbd>4</kbd> to choose an option and <kbd>Enter</kbd> to submit.</p>
+    </div>
+
+    <aside class="card palette-card">
+      <h4>Question Palette</h4>
+      <div class="palette" id="palette"></div>
+      <div class="legend">
+        <span><i class="dot dot-answered"></i>Answered</span>
+        <span><i class="dot dot-skipped"></i>Skipped / timed out</span>
+        <span><i class="dot dot-current"></i>Current</span>
+        <span><i class="dot dot-pending"></i>Not visited</span>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<div class="modal hidden" id="finishModal">
+  <div class="modal-box center">
+    <div class="spinner"></div>
+    <h3>Exam completed!</h3>
+    <p class="muted">Calculating your score…</p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/exam.js') }}"></script>
+{% endblock %}
