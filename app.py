@@ -150,9 +150,11 @@ CREATE TABLE IF NOT EXISTS attempt_answers (
 
 def get_db():
     if "db" not in g:
-        conn = sqlite3.connect(DB_PATH)
+        # timeout: wait up to 15 s if the file is busy (e.g. open in DB Browser) instead of failing
+        conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA busy_timeout = 15000")
         g.db = conn
     return g.db
 
@@ -840,23 +842,48 @@ def admin_reset_lock(student_id):
 @admin_required
 def admin_delete_student(student_id):
     db = get_db()
-    db.execute("DELETE FROM students WHERE id=?", (student_id,))
-    db.commit()
-    flash("Student and their exam records deleted.", "success")
+    st = db.execute("SELECT name FROM students WHERE id=?", (student_id,)).fetchone()
+    if st is None:
+        flash("Student not found (it may already have been deleted).", "warning")
+        return redirect(url_for("admin_dashboard") + "#students")
+    try:
+        # Delete child rows explicitly so this works even on older databases
+        # where ON DELETE CASCADE is missing or foreign keys are off.
+        db.execute("DELETE FROM attempt_answers WHERE attempt_id IN "
+                   "(SELECT id FROM attempts WHERE student_id=?)", (student_id,))
+        db.execute("DELETE FROM attempts WHERE student_id=?", (student_id,))
+        db.execute("DELETE FROM students WHERE id=?", (student_id,))
+        db.commit()
+        flash(f"Student \"{st['name']}\" and their exam records were deleted.", "success")
+    except sqlite3.Error as exc:
+        db.rollback()
+        app.logger.exception("Delete student failed")
+        flash(f"Could not delete the student: {exc}. If youngminds.db is open in another "
+              f"program (e.g. DB Browser for SQLite), close it and try again.", "error")
     return redirect(url_for("admin_dashboard") + "#students")
 
 
 @app.route("/admin/colleges", methods=["POST"])
 @admin_required
 def admin_add_college():
-    name = request.form.get("name", "").strip()
-    if len(name) >= 3:
-        db = get_db()
-        db.execute("INSERT OR IGNORE INTO colleges(name) VALUES (?)", (name,))
-        db.commit()
-        flash(f"College “{name}” added.", "success")
-    else:
+    name = " ".join(request.form.get("name", "").split())     # trim + collapse spaces
+    if len(name) < 3:
         flash("College name is too short.", "error")
+        return redirect(url_for("admin_dashboard") + "#colleges")
+    db = get_db()
+    try:
+        exists = db.execute("SELECT 1 FROM colleges WHERE name = ? COLLATE NOCASE", (name,)).fetchone()
+        if exists:
+            flash(f"College \"{name}\" is already in the list.", "warning")
+        else:
+            db.execute("INSERT INTO colleges(name) VALUES (?)", (name,))
+            db.commit()
+            flash(f"College \"{name}\" added.", "success")
+    except sqlite3.Error as exc:
+        db.rollback()
+        app.logger.exception("Add college failed")
+        flash(f"Could not add the college: {exc}. If youngminds.db is open in another "
+              f"program (e.g. DB Browser for SQLite), close it and try again.", "error")
     return redirect(url_for("admin_dashboard") + "#colleges")
 
 
@@ -864,9 +891,14 @@ def admin_add_college():
 @admin_required
 def admin_delete_college(college_id):
     db = get_db()
-    db.execute("DELETE FROM colleges WHERE id=?", (college_id,))
-    db.commit()
-    flash("College removed from the registration list (existing students keep their college).", "success")
+    try:
+        db.execute("DELETE FROM colleges WHERE id=?", (college_id,))
+        db.commit()
+        flash("College removed from the registration list (existing students keep their college).", "success")
+    except sqlite3.Error as exc:
+        db.rollback()
+        app.logger.exception("Delete college failed")
+        flash(f"Could not remove the college: {exc}", "error")
     return redirect(url_for("admin_dashboard") + "#colleges")
 
 
@@ -925,6 +957,14 @@ def admin_export(kind):
                               r["perf"], fmt_ts(r["completed_at"])]
                              for i, r in enumerate(rows)])
     abort(404)
+
+
+@app.errorhandler(500)
+def server_error(exc):
+    app.logger.exception("Server error")
+    detail = str(getattr(exc, "original_exception", exc))
+    return render_template("error.html", code=500,
+                           message=f"Something went wrong: {detail}"), 500
 
 
 @app.errorhandler(404)
