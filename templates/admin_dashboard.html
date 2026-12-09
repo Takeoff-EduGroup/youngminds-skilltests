@@ -173,6 +173,7 @@
                 {% if s.locked_until %}
                 <form method="post" action="{{ url_for('admin_reset_lock', student_id=s.id) }}"><button class="link-btn" title="Allow the student to take an exam now">Unlock</button></form>
                 {% endif %}
+                <form method="post" action="{{ url_for('admin_delete_student', student_id=s.id) }}" onsubmit='return confirm({{ ("Delete " ~ s.name ~ " and all their exam results? This cannot be undone.")|tojson }})' ><button class="link-btn danger">Delete</button></form>
               </td>
             </tr>
           {% else %}<tr><td colspan="11" class="empty">No students {{ 'registered in this period' if rng.active else 'registered yet' }}.</td></tr>{% endfor %}
