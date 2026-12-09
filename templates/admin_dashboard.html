@@ -15,6 +15,16 @@
     </div>
   </div>
 
+  {% if db_problems %}
+  <div class="flash flash-error" style="margin-top:16px">
+    <strong>⚠ The app cannot save data (adding colleges, deleting students, new registrations and exams will fail).</strong>
+    {% for p in db_problems %}<br>• {{ p }}{% endfor %}
+    <br><strong>Fix:</strong> stop the app → right-click <code>youngminds.db</code> (and the project folder) → Properties →
+    untick <em>Read-only</em> → OK. Keep the project in a normal folder (not OneDrive / Program Files / a zip), then run <code>python app.py</code> again.
+    <br><span class="small">Database location: {{ db_path }}</span>
+  </div>
+  {% endif %}
+
   <form class="card filter-bar" method="get" action="{{ url_for('admin_dashboard') }}" id="dateFilter">
     <div class="filter-fields">
       <label>From date
