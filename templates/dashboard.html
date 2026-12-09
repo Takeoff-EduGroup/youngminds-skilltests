@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard · YoungMinds{% endblock %}
+{% block content %}
+<section class="container section">
+  <div class="profile-bar card">
+    <div class="avatar">{{ student.name[:1]|upper }}</div>
+    <div class="profile-info">
+      <h2>Hello, {{ student.name }}</h2>
+      <p class="muted">🎓 {{ student.college }} &nbsp;·&nbsp; {{ student.branch }} · {{ student.year }}</p>
+    </div>
+    <div class="profile-stats">
+      <div><strong>{{ history|length }}</strong><span>Exams taken</span></div>
+      <div><strong>
+        {%- set ns = namespace(b=0) -%}
+        {%- for h in history %}{% set p = 100.0 * h.score / h.total %}{% if p > ns.b %}{% set ns.b = p %}{% endif %}{% endfor -%}
+        {{ '%.0f'|format(ns.b) }}%</strong><span>Best score</span></div>
+    </div>
+  </div>
+
+  {% if elig.in_progress_id %}
+    <div class="notice notice-warn">
+      <div><strong>You have an exam in progress.</strong> The timer keeps running on the server – resume now.</div>
+      <a class="btn btn-primary" href="{{ url_for('exam', attempt_id=elig.in_progress_id) }}">Resume Exam</a>
+    </div>
+  {% elif not elig.can_start %}
+    <div class="notice notice-lock">
+      <div>
+        <strong>🔒 Next exam unlocks in <span class="countdown" data-until="{{ elig.next_allowed_ts }}">--:--:--</span></strong>
+        <div class="muted">You can attend one exam every {{ cooldown }} hours. Available from {{ elig.next_allowed_ts|ts }}.</div>
+      </div>
+    </div>
+  {% else %}
+    <div class="notice notice-ok">
+      <div><strong>✅ You're eligible to take an exam now.</strong>
+        <span class="muted">Each question has a {{ spq }}-second timer. After you finish, the next exam unlocks in {{ cooldown }} hours.</span></div>
+    </div>
+  {% endif %}
+
+  <div class="section-head"><h2>Choose an Assessment</h2></div>
+  <div class="domain-grid">
+    {% for d in domains %}
+      <div class="domain-card {% if not elig.can_start %}is-locked{% endif %}">
+        <div class="domain-top">
+          <span class="domain-icon">{{ d.icon }}</span>
+          <span class="tag tag-{{ d.tag|lower }}">{{ d.tag }}</span>
+        </div>
+        <h3>{{ d.name }}</h3>
+        <p>{{ d.desc }}</p>
+        <div class="domain-meta">{{ counts.get(d.slug,0) }} questions · {{ spq }}s each · max {{ '%g'|format(((counts.get(d.slug,0) * spq) / 60)|round(1)) }} min</div>
+        <form method="post" action="{{ url_for('start_exam', slug=d.slug) }}" class="start-form" data-name="{{ d.name }}" data-n="{{ counts.get(d.slug,0) }}">
+          <button class="btn {{ 'btn-primary' if elig.can_start else 'btn-disabled' }} btn-block" {% if not elig.can_start %}disabled{% endif %}>
+            {{ 'Start Test' if elig.can_start else 'Locked' }}
+          </button>
+        </form>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="section-head"><h2>My Exam History</h2></div>
+  {% if history %}
+    <div class="card table-card">
+      <table class="table">
+        <thead><tr><th>Test</th><th>Date</th><th>Score</th><th>Percentage</th><th>Time Taken</th><th>Result</th><th></th></tr></thead>
+        <tbody>
+        {% for h in history %}
+          {% set pct = 100.0 * h.score / h.total %}
+          <tr>
+            <td>{{ domain_map[h.domain].name }}</td>
+            <td>{{ h.started_at|ts }}</td>
+            <td><strong>{{ h.score }}</strong> / {{ h.total }}</td>
+            <td>{{ '%.1f'|format(pct) }}%</td>
+            <td>{{ (h.completed_at - h.started_at)|dur }}</td>
+            <td>{% if pct >= pass_percent %}<span class="pill pill-good">Passed</span>{% else %}<span class="pill pill-bad">Needs work</span>{% endif %}</td>
+            <td><a href="{{ url_for('result', attempt_id=h.id) }}">View →</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card empty">You haven't taken any exams yet. Pick a domain above to get started.</div>
+  {% endif %}
+</section>
+
+<div class="modal hidden" id="confirmModal">
+  <div class="modal-box">
+    <h3 id="confirmTitle">Start test?</h3>
+    <ul class="rules">
+      <li><span id="confirmN"></span> questions, <strong>{{ spq }} seconds per question</strong>.</li>
+      <li>When a question's timer hits zero, it is submitted automatically and the next one appears.</li>
+      <li>You cannot go back to a previous question.</li>
+      <li>Closing the tab does not stop the timer.</li>
+      <li>After this exam you can take the next one only after <strong>{{ cooldown }} hours</strong>.</li>
+    </ul>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="confirmCancel">Cancel</button>
+      <button class="btn btn-primary" id="confirmGo">I'm ready – Start</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    let pending = null;
+    const modal = document.getElementById('confirmModal');
+    document.querySelectorAll('.start-form').forEach(f => f.addEventListener('submit', e => {
+      if (pending === f) return;
+      e.preventDefault();
+      pending = f;
+      document.getElementById('confirmTitle').textContent = 'Start ' + f.dataset.name + '?';
+      document.getElementById('confirmN').textContent = f.dataset.n;
+      modal.classList.remove('hidden');
+    }));
+    document.getElementById('confirmCancel').onclick = () => { pending = null; modal.classList.add('hidden'); };
+    document.getElementById('confirmGo').onclick = () => { if (pending) pending.submit(); };
+  })();
+</script>
+{% endblock %}

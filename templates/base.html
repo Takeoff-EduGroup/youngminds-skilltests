@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}YoungMinds Skill Assessment Portal{% endblock %}</title>
+  <meta name="theme-color" content="#324ea0">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="{{ url_for('index') }}" class="brand" aria-label="YoungMinds Technology Solutions Pvt. Ltd. – Home">
+        <img class="brand-logo" src="{{ url_for('static', filename='img/logo.png') }}" alt="YoungMinds Technology Solutions Pvt. Ltd.">
+      </a>
+      <button class="menu-toggle" id="menuToggle" aria-label="Open menu" aria-expanded="false" aria-controls="mainMenu">
+        <span></span><span></span><span></span>
+      </button>
+      <div class="menu" id="mainMenu">
+      <nav class="nav-links">
+        <a href="{{ url_for('culture') }}">Our Culture</a>
+        <span class="sep">|</span>
+        <a href="{{ url_for('commitment') }}">Our Commitment</a>
+      </nav>
+      <div class="nav-actions">
+        {% if session.get('is_admin') %}
+          <a class="btn btn-ghost" href="{{ url_for('admin_dashboard') }}"><span class="hide-sm">Admin </span>Dashboard</a>
+          <a class="btn btn-primary" href="{{ url_for('admin_logout') }}">Logout</a>
+        {% elif session.get('student_id') %}
+          <a class="btn btn-ghost" href="{{ url_for('dashboard') }}"><span class="hide-sm">My </span>Dashboard</a>
+          <a class="btn btn-primary" href="{{ url_for('logout') }}">Logout</a>
+        {% else %}
+          <a class="btn btn-ghost" href="{{ url_for('login') }}">Login</a>
+          <a class="btn btn-accent" href="{{ url_for('register') }}">Register</a>
+        {% endif %}
+      </div>
+      </div>
+    </div>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="container flash-wrap">
+        {% for cat, msg in messages %}
+          <div class="flash flash-{{ cat }}">{{ msg }}<button class="flash-x" onclick="this.parentElement.remove()" aria-label="Dismiss">×</button></div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <main>{% block content %}{% endblock %}</main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>© {{ current_year }} YoungMinds Technology Solutions Pvt. Ltd. All rights reserved.</span>
+      <span class="muted">Skill Assessment Portal</span>
+    </div>
+  </footer>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

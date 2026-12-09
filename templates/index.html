@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <span class="eyebrow">YoungMinds Skill Assessment Portal</span>
+      <h1>Test your engineering skills, <span class="accent">one domain at a time.</span></h1>
+      <p class="lead">Choose a technology, take a timed multiple-choice test, and get your score instantly.
+        Built for CSE, IT, IoT, ECE, EEE and Degree students.</p>
+      <ul class="hero-points">
+        <li><span>⏱</span> Timer on every question</li>
+        <li><span>⚡</span> Instant score &amp; time taken</li>
+        <li><span>🏆</span> Top performers leaderboard</li>
+      </ul>
+    </div>
+
+    <div class="card login-card" id="login">
+      {% if session.get('student_id') %}
+        <h2>Welcome back!</h2>
+        <p class="muted">You're logged in. Head to your dashboard to start a test.</p>
+        <a class="btn btn-primary btn-block" href="{{ url_for('dashboard') }}">Go to Dashboard</a>
+      {% else %}
+        <h2>Login</h2>
+        <p class="muted">Students and admin can sign in here.</p>
+        <form method="post" action="{{ url_for('login') }}" class="form">
+          <label>Email ID
+            <input type="email" name="email" placeholder="you@example.com" required>
+          </label>
+          <label>Password
+            <input type="password" name="password" placeholder="••••••••" required>
+          </label>
+          <button class="btn btn-primary btn-block" type="submit">Login</button>
+        </form>
+        <p class="form-foot">New here? <a href="{{ url_for('register') }}">Create a student account</a></p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="container section">
+  <div class="section-head">
+    <h2>Available Assessments</h2>
+    <p class="muted">Pick a domain that matches your branch. One exam every 24 hours.</p>
+  </div>
+  <div class="domain-grid">
+    {% for d in domains %}
+      <a class="domain-card" href="{{ url_for('dashboard') if session.get('student_id') else url_for('register') }}">
+        <div class="domain-top">
+          <span class="domain-icon">{{ d.icon }}</span>
+          <span class="tag tag-{{ d.tag|lower }}">{{ d.tag }}</span>
+        </div>
+        <h3>{{ d.name }}</h3>
+        <p>{{ d.desc }}</p>
+        <div class="domain-meta">{{ counts.get(d.slug, 0) }} questions</div>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ st.name }} · Admin{% endblock %}
+{% block content %}
+<section class="container section">
+  <p><a href="{{ url_for('admin_dashboard') }}#students">← Back to dashboard</a></p>
+  <div class="profile-bar card">
+    <div class="avatar">{{ st.name[:1]|upper }}</div>
+    <div class="profile-info">
+      <h2>{{ st.name }}</h2>
+      <p class="muted">🎓 {{ st.college }}</p>
+      <p class="small">{{ st.branch }} · {{ st.year }} · {{ st.email }} · {{ st.phone }} · Registered {{ st.created_at|ts }}</p>
+    </div>
+    <div class="profile-actions">
+      {% if elig.next_allowed_ts %}
+        <span class="pill pill-warn">Locked until {{ elig.next_allowed_ts|ts }}</span>
+        <form method="post" action="{{ url_for('admin_reset_lock', student_id=st.id) }}"><button class="btn btn-ghost">Unlock now</button></form>
+      {% elif elig.in_progress_id %}
+        <span class="pill pill-warn">Exam in progress</span>
+      {% else %}
+        <span class="pill pill-good">Eligible for exam</span>
+      {% endif %}
+      <form method="post" action="{{ url_for('admin_delete_student', student_id=st.id) }}" onsubmit="return confirm('Delete this student and all their results? This cannot be undone.')">
+        <button class="btn btn-danger">Delete student</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="section-head"><h2>Exam history</h2></div>
+  <div class="card table-card">
+    <table class="table">
+      <thead><tr><th>Test</th><th>Marks</th><th>%</th><th>Time taken</th><th>Perf. score</th><th>Started</th><th>Completed</th><th></th></tr></thead>
+      <tbody>
+        {% for a in attempts %}
+          <tr><td>{{ domain_map[a.domain].name }}</td><td><strong>{{ a.score }}</strong>/{{ a.total }}</td><td>{{ a.pct }}%</td>
+            <td>{{ a.time_taken|dur }}</td><td><strong>{{ a.perf }}</strong></td><td class="small">{{ a.started_at|ts }}</td><td class="small">{{ a.completed_at|ts }}</td>
+            <td><a href="{{ url_for('admin_attempt', attempt_id=a.id) }}">Answer review</a></td></tr>
+        {% else %}<tr><td colspan="8" class="empty">No exams taken yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

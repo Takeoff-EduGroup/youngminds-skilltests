@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="container auth-wrap">
+  <div class="card auth-card center">
+    <h1 class="big">{{ code }}</h1>
+    <p class="muted">{{ message }}</p>
+    <a class="btn btn-primary" href="{{ url_for('index') }}">Go Home</a>
+  </div>
+</section>
+{% endblock %}

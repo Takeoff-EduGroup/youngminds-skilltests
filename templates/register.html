@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Register · YoungMinds{% endblock %}
+{% block content %}
+<section class="container auth-wrap">
+  <div class="card auth-card wide">
+    <h2>Student Registration</h2>
+    <p class="muted">Create your account to start taking skill assessments.</p>
+    <form method="post" class="form grid-2" id="registerForm" novalidate>
+      <label class="span-2">Full Name
+        <input type="text" name="name" value="{{ form.get('name','') }}" required minlength="3" placeholder="As per college records">
+      </label>
+      <label>Email ID
+        <input type="email" name="email" value="{{ form.get('email','') }}" required placeholder="you@example.com">
+      </label>
+      <label>Mobile Number
+        <input type="tel" name="phone" value="{{ form.get('phone','') }}" required pattern="[0-9]{10}" maxlength="10" placeholder="10-digit mobile">
+      </label>
+      <label class="span-2">College Name
+        <select name="college" id="collegeSelect" required>
+          <option value="">— Select your college —</option>
+          {% for c in colleges %}
+            <option value="{{ c }}" {% if form.get('college') == c %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+          <option value="__other__" {% if form.get('college') == '__other__' %}selected{% endif %}>Other (type my college name)</option>
+        </select>
+      </label>
+      <label class="span-2 {% if form.get('college') != '__other__' %}hidden{% endif %}" id="collegeOtherWrap">Enter College Name
+        <input type="text" name="college_other" id="collegeOther" value="{{ form.get('college_other','') }}" placeholder="Full college name with city">
+      </label>
+      <label>Branch / Course
+        <select name="branch" required>
+          <option value="">— Select —</option>
+          {% for b in branches %}<option {% if form.get('branch') == b %}selected{% endif %}>{{ b }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Year of Study
+        <select name="year" required>
+          <option value="">— Select —</option>
+          {% for y in years %}<option {% if form.get('year') == y %}selected{% endif %}>{{ y }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Password
+        <input type="password" name="password" required minlength="6" placeholder="Min. 6 characters">
+      </label>
+      <label>Confirm Password
+        <input type="password" name="confirm_password" required minlength="6">
+      </label>
+      <div class="span-2">
+        <button class="btn btn-primary btn-block" type="submit">Create Account</button>
+        <p class="form-foot">Already registered? <a href="{{ url_for('login') }}">Login</a></p>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    const sel = document.getElementById('collegeSelect');
+    const wrap = document.getElementById('collegeOtherWrap');
+    const other = document.getElementById('collegeOther');
+    function sync() {
+      const isOther = sel.value === '__other__';
+      wrap.classList.toggle('hidden', !isOther);
+      other.required = isOther;
+    }
+    sel.addEventListener('change', sync); sync();
+
+    document.getElementById('registerForm').addEventListener('submit', function (e) {
+      const f = e.target, errs = [];
+      if (f.name.value.trim().length < 3) errs.push('Please enter your full name.');
+      if (!/^\S+@\S+\.\S+$/.test(f.email.value.trim())) errs.push('Please enter a valid email.');
+      if (!/^\d{10}$/.test(f.phone.value.trim())) errs.push('Mobile number must be 10 digits.');
+      if (!sel.value || (sel.value === '__other__' && other.value.trim().length < 3)) errs.push('Please select or enter your college name.');
+      if (!f.branch.value) errs.push('Please select your branch / course.');
+      if (!f.year.value) errs.push('Please select your year of study.');
+      if (f.password.value.length < 6) errs.push('Password must be at least 6 characters.');
+      if (f.password.value !== f.confirm_password.value) errs.push('Passwords do not match.');
+      if (errs.length) { e.preventDefault(); YM.toast(errs.join('\n'), 'error'); }
+    });
+  })();
+</script>
+{% endblock %}

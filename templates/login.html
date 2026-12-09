@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Login · YoungMinds{% endblock %}
+{% block content %}
+<section class="container auth-wrap">
+  <div class="card auth-card">
+    <h2>Student Login</h2>
+    <p class="muted">Sign in to take an assessment and view your results.</p>
+    <form method="post" action="{{ url_for('login', next=request.args.get('next')) }}" class="form">
+      <label>Email ID
+        <input type="email" name="email" required autofocus>
+      </label>
+      <label>Password
+        <input type="password" name="password" required>
+      </label>
+      <button class="btn btn-primary btn-block" type="submit">Login</button>
+    </form>
+    <p class="form-foot">Don't have an account? <a href="{{ url_for('register') }}">Register</a>
+      &nbsp;·&nbsp; <a href="{{ url_for('admin_login') }}">Admin login</a></p>
+  </div>
+</section>
+{% endblock %}
