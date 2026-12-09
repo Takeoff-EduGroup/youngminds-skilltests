@@ -188,6 +188,7 @@ a.domain-card:hover { transform: translateY(-3px); border-color: var(--primary);
 .table .empty, .empty { text-align: center; color: var(--ink-2); padding: 28px; }
 .row-actions { white-space: nowrap; }
 .row-actions form { display: inline; }
+.row-actions form + form { margin-left: 12px; }
 .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
 .pill-good { background: var(--good-bg); color: var(--good); }
 .pill-bad { background: var(--bad-bg); color: var(--bad); }
