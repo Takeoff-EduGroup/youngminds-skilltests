@@ -16,6 +16,7 @@ import os
 import random
 import secrets
 import sqlite3
+import stat
 import time
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -184,7 +185,64 @@ def seed_questions(conn, only_missing=False):
                 (slug, text, json.dumps(opts), opts.index(correct)))
 
 
+def _make_writable(path):
+    """Clear the read-only flag on a file (common after unzipping / copying on Windows)."""
+    if os.path.exists(path) and not os.access(path, os.W_OK):
+        try:
+            os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE | stat.S_IWUSR)
+            print(f"[YoungMinds] Removed read-only flag from {path}")
+        except OSError as exc:
+            print(f"[YoungMinds] Could not remove read-only flag from {path}: {exc}")
+
+
+def check_db_writable():
+    """Fix what we can and return a list of problems that stop the app saving data."""
+    folder = os.path.dirname(os.path.abspath(DB_PATH))
+    os.makedirs(folder, exist_ok=True)
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        _make_writable(DB_PATH + suffix)
+    problems = []
+    if not os.access(folder, os.W_OK):
+        problems.append(f"The folder '{folder}' is read-only. SQLite needs to create a temporary "
+                        f"file next to the database, so the whole folder must be writable.")
+    if os.path.exists(DB_PATH) and not os.access(DB_PATH, os.W_OK):
+        problems.append(f"The file '{DB_PATH}' is read-only.")
+    if not problems:   # final proof: try a real write
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=5)
+            conn.execute("CREATE TABLE IF NOT EXISTS _write_check (x INTEGER)")
+            conn.execute("DROP TABLE _write_check")
+            conn.commit()
+            conn.close()
+        except sqlite3.OperationalError as exc:
+            problems.append(f"SQLite cannot write to '{DB_PATH}': {exc}")
+    return problems
+
+
+def db_error_message(action, exc):
+    text = str(exc).lower()
+    if "readonly" in text or "read-only" in text:
+        return (f"Could not {action}: the database file is read-only. Fix: stop the app, right-click "
+                f"youngminds.db → Properties → untick 'Read-only' → OK (do the same for the project "
+                f"folder if needed), keep the project outside OneDrive / Program Files, then restart "
+                f"with 'python app.py'. Database location: {DB_PATH}")
+    if "locked" in text:
+        return (f"Could not {action}: the database is locked by another program. Close youngminds.db "
+                f"in DB Browser for SQLite (or click 'Write Changes' / 'Close Database') and try again.")
+    return f"Could not {action}: {exc}"
+
+
+DB_PROBLEMS = []
+
+
 def init_db():
+    DB_PROBLEMS[:] = check_db_writable()
+    if DB_PROBLEMS:
+        print("\n" + "!" * 78 + "\n[YoungMinds] WARNING – the app cannot save data:")
+        for p_ in DB_PROBLEMS:
+            print("  - " + p_)
+        print("  Fix on Windows: right-click the file/folder → Properties → untick 'Read-only' → OK,\n"
+              "  or move the project to a normal folder such as C:\\Projects\\youngminds.\n" + "!" * 78 + "\n")
     conn = sqlite3.connect(DB_PATH)
     conn.executescript(SCHEMA)
     seed_questions(conn, only_missing=True)
@@ -796,7 +854,10 @@ def admin_dashboard():
     ]
     presets = [{"label": l, "from": a.isoformat(), "to": b.isoformat(),
                 "active": rng["from"] == a.isoformat() and rng["to"] == b.isoformat()} for l, a, b in presets]
+    if DB_PROBLEMS:   # re-check, maybe the admin fixed it
+        DB_PROBLEMS[:] = check_db_writable()
     return render_template("admin_dashboard.html", top=top_students(db, 10, domain_filter, rng),
+                           db_problems=DB_PROBLEMS, db_path=os.path.abspath(DB_PATH),
                            domain_filter=domain_filter, stats=analytics(db, rng), rng=rng, presets=presets,
                            fargs=filter_args(rng), students=student_rows, attempts=attempts,
                            colleges=colleges, domains=DOMAINS, cooldown=COOLDOWN_HOURS,
@@ -858,8 +919,7 @@ def admin_delete_student(student_id):
     except sqlite3.Error as exc:
         db.rollback()
         app.logger.exception("Delete student failed")
-        flash(f"Could not delete the student: {exc}. If youngminds.db is open in another "
-              f"program (e.g. DB Browser for SQLite), close it and try again.", "error")
+        flash(db_error_message("delete the student", exc), "error")
     return redirect(url_for("admin_dashboard") + "#students")
 
 
@@ -882,8 +942,7 @@ def admin_add_college():
     except sqlite3.Error as exc:
         db.rollback()
         app.logger.exception("Add college failed")
-        flash(f"Could not add the college: {exc}. If youngminds.db is open in another "
-              f"program (e.g. DB Browser for SQLite), close it and try again.", "error")
+        flash(db_error_message("add the college", exc), "error")
     return redirect(url_for("admin_dashboard") + "#colleges")
 
 
@@ -898,7 +957,7 @@ def admin_delete_college(college_id):
     except sqlite3.Error as exc:
         db.rollback()
         app.logger.exception("Delete college failed")
-        flash(f"Could not remove the college: {exc}", "error")
+        flash(db_error_message("remove the college", exc), "error")
     return redirect(url_for("admin_dashboard") + "#colleges")
 
 
@@ -962,9 +1021,10 @@ def admin_export(kind):
 @app.errorhandler(500)
 def server_error(exc):
     app.logger.exception("Server error")
-    detail = str(getattr(exc, "original_exception", exc))
-    return render_template("error.html", code=500,
-                           message=f"Something went wrong: {detail}"), 500
+    orig = getattr(exc, "original_exception", exc)
+    msg = (db_error_message("save your changes", orig) if isinstance(orig, sqlite3.OperationalError)
+           else f"Something went wrong: {orig}")
+    return render_template("error.html", code=500, message=msg), 500
 
 
 @app.errorhandler(404)
@@ -972,7 +1032,10 @@ def not_found(_e):
     return render_template("error.html", code=404, message="Page not found."), 404
 
 
-init_db()
+try:
+    init_db()
+except sqlite3.OperationalError as _exc:
+    print(f"[YoungMinds] Database setup problem: {_exc}")
 
 if __name__ == "__main__":
     app.run(debug=os.environ.get("FLASK_DEBUG") == "1", host="0.0.0.0",
